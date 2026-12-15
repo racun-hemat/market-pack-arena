@@ -1,0 +1,24 @@
+[package]
+name = "market-pack"
+version = "0.1.0"
+edition = "2021"
+description = "Market Pack Arena: Play-the-Market pack opening settled by MagicBlock VRF"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "market_pack"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+logging = []
+no-entrypoint = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+pinocchio = { workspace = true, default-features = false }
+pinocchio-log = { workspace = true }
+pinocchio-system = { workspace = true }
+ephemeral-rollups-pinocchio = { workspace = true }

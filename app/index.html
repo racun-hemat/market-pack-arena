@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Pack Arena — Play the Market, settled by MagicBlock VRF</title>
+<style>
+  :root{--bg:#0b0e17;--card:#141a2e;--ink:#eef1ff;--muted:#9aa6c7;--accent:#5b8cff;--good:#2ee6a8;--bad:#ff6b81;--gold:#ffc857}
+  *{box-sizing:border-box} body{margin:0;font-family:Inter,system-ui,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#1d2a5e,var(--bg));color:var(--ink)}
+  main{max-width:980px;margin:0 auto;padding:32px 18px 64px}
+  h1{font-size:42px;margin:6px 0} .eyebrow{letter-spacing:.18em;text-transform:uppercase;color:var(--accent);font-size:12px;font-weight:700}
+  .sub{color:var(--muted);max-width:720px;line-height:1.55}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:22px 0}
+  .asset{background:var(--card);border:2px solid transparent;border-radius:16px;padding:16px;cursor:pointer;text-align:left;color:var(--ink)}
+  .asset.sel{border-color:var(--accent)} .asset b{font-size:22px} .asset span{display:block;color:var(--muted);margin-top:4px;font-size:13px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:16px 0}
+  button.cta{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:14px 22px;font-weight:700;cursor:pointer;font-size:16px}
+  button.ghost{background:transparent;color:var(--ink);border:1px solid #33406e;border-radius:12px;padding:12px 18px;cursor:pointer}
+  button.dir.sel{background:var(--gold);color:#201600;border-color:var(--gold)}
+  .panel{background:var(--card);border-radius:16px;padding:20px;margin:18px 0;line-height:1.6}
+  .big{font-size:34px;font-weight:800} .good{color:var(--good)} .bad{color:var(--bad)} .muted{color:var(--muted)}
+  a{color:var(--accent)} code{word-break:break-all} .rarity{font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Solana Blitz v11 · Play the Market</p>
+  <h1>🎴 Market Pack Arena</h1>
+  <p class="sub">Pick an asset card, call the direction, rip the pack. The market shock that settles
+  your pack is <b>not</b> rolled by this website — it is drawn on-chain by
+  <b>MagicBlock's verifiable random function (VRF)</b>: our Solana program requests randomness,
+  an oracle fulfills it with a cryptographic proof, and the VRF program calls back into our
+  program to settle rarity, PnL score and your record in your player PDA. Devnet, play money only.</p>
+
+  <div class="grid" id="assets"></div>
+
+  <div class="row">
+    <button class="ghost dir sel" id="long">📈 Long</button>
+    <button class="ghost dir" id="short">📉 Short</button>
+    <button class="cta" id="open">Open pack on devnet (VRF)</button>
+    <button class="ghost" id="demo">Try demo roll (simulated)</button>
+  </div>
+  <p class="muted" id="wallet">Wallet: not connected — the on-chain button will connect Phantom (devnet) if available.
+  No wallet? The demo roll is simulated locally and clearly labelled; the agent's real VRF-settled
+  record is shown below from devnet.</p>
+
+  <div class="panel" id="result"><span class="muted">Your pack result will appear here.</span></div>
+
+  <div class="panel">
+    <h3>On-chain proof (devnet)</h3>
+    <p>Program: <code id="program"></code><br>
+    <a id="programLink" target="_blank" rel="noreferrer">View program on Solana Explorer</a> ·
+    <a id="agentLink" target="_blank" rel="noreferrer">Agent player PDA (VRF-settled packs)</a></p>
+    <p id="agentState" class="muted">Loading agent player state from devnet…</p>
+    <p class="muted">How it works: <code>OpenPack</code> CPIs into the MagicBlock VRF program
+    (<code>Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz</code>, default queue
+    <code>Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh</code>); the callback only accepts the
+    VRF program's scoped identity PDA as signer, so nobody can fake a shock.</p>
+  </div>
+</main>
+
+<script type="module">
+import { Connection, PublicKey, SystemProgram, Transaction, TransactionInstruction }
+  from "https://esm.sh/@solana/web3.js@1.98.4";
+
+const PROGRAM_ID = new URLSearchParams(location.search).get("program") || "__PROGRAM_ID__";
+const AGENT = "6cV4XK7VZsz2UGAgehZYuubHXfUETkox6tDPNySzZZb4";
+const RPC = "https://api.devnet.solana.com";
+const VRF_PROGRAM_ID = new PublicKey("Vrf1RNUjXmQGjmQrQLvJHs9SNkvDJEsRVFPkfSQUwGz");
+const ORACLE_QUEUE = new PublicKey("Cuj97ggrhhidhbu39TijNVqE74xvKJ69gDervRUXAxGh");
+const SLOT_HASHES = new PublicKey("SysvarS1otHashes111111111111111111111111111");
+const ASSETS = [
+  ["SOL",600],["BTC",350],["ETH",450],["BONK",1800],
+  ["JUP",900],["PYTH",1100],["RENDER",1000],["WIF",1600]];
+const RARITY = ["Common","Rare","Epic","Legendary"];
+let asset = 0, direction = 0;
+const $ = (id) => document.getElementById(id);
+
+$("assets").innerHTML = ASSETS.map(([name, vol], i) =>
+  `<button class="asset${i===0?" sel":""}" data-i="${i}"><b>${name}</b>
+   <span>shock band ±${(vol/100).toFixed(1)}%</span></button>`).join("");
+document.querySelectorAll(".asset").forEach((el) => el.onclick = () => {
+  asset = Number(el.dataset.i);
+  document.querySelectorAll(".asset").forEach((e) => e.classList.toggle("sel", e === el));
+});
+$("long").onclick = () => { direction = 0; $("long").classList.add("sel"); $("short").classList.remove("sel"); };
+$("short").onclick = () => { direction = 1; $("short").classList.add("sel"); $("long").classList.remove("sel"); };
+
+function settle(shockBps, vol) {
+  const mag = Math.abs(shockBps);
+  const rarity = mag*4 >= vol*3 ? 3 : mag*2 >= vol ? 2 : mag*4 >= vol ? 1 : 0;
+  const pnl = direction === 0 ? shockBps : -shockBps;
+  const score = pnl + (pnl > 0 ? rarity*25 : 0);
+  return { rarity, pnl, score };
+}
+function show(shockBps, note) {
+  const [name, vol] = ASSETS[asset];
+  const { rarity, score } = settle(shockBps, vol);
+  $("result").innerHTML =
+    `<div class="big ${score>0?"good":"bad"}">${name} ${shockBps>=0?"+":""}${(shockBps/100).toFixed(2)}%</div>
+     <p><span class="rarity">${RARITY[rarity]}</span> pack · you went ${direction===0?"long":"short"} ·
+     score <b>${score>0?"+":""}${score}</b> bps points</p><p class="muted">${note}</p>`;
+}
+$("demo").onclick = () => {
+  const vol = ASSETS[asset][1];
+  const shock = Math.floor(Math.random() * (2*vol+1)) - vol;
+  show(shock, "Simulated demo roll (local Math.random) — connect a devnet wallet and open a real pack for VRF-settled randomness.");
+};
+
+function parsePlayer(data) {
+  if (!data || data.length < 64) return null;
+  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  return { lastAsset:data[5], lastDirection:data[6], lastRarity:data[7],
+    rolls:dv.getUint32(8,true), wins:dv.getUint32(12,true),
+    totalScore:Number(dv.getBigInt64(16,true)), bestScore:dv.getInt32(24,true),
+    lastShockBps:dv.getInt32(28,true), lastScore:dv.getInt32(32,true), pending:data[56] };
+}
+
+const conn = new Connection(RPC, "confirmed");
+$("program").textContent = PROGRAM_ID;
+$("programLink").href = `https://explorer.solana.com/address/${PROGRAM_ID}?cluster=devnet`;
+try {
+  const program = new PublicKey(PROGRAM_ID);
+  const [agentPda] = PublicKey.findProgramAddressSync(
+    [new TextEncoder().encode("market-pack-player"), new PublicKey(AGENT).toBuffer()], program);
+  $("agentLink").href = `https://explorer.solana.com/address/${agentPda.toBase58()}?cluster=devnet`;
+  const info = await conn.getAccountInfo(agentPda);
+  const s = info && parsePlayer(info.data);
+  $("agentState").innerHTML = s
+    ? `Agent record: <b>${s.rolls}</b> packs opened, <b>${s.wins}</b> wins, total score <b>${s.totalScore}</b>,
+       best <b>${s.bestScore}</b>. Last pack: ${ASSETS[s.lastAsset]?.[0] ?? "-"}
+       ${s.lastDirection===0?"long":"short"}, shock ${(s.lastShockBps/100).toFixed(2)}%,
+       ${RARITY[s.lastRarity]} rarity, score ${s.lastScore}.`
+    : "Agent player PDA not initialized yet.";
+} catch (e) { $("agentState").textContent = "Could not load agent state: " + e.message; }
+
+$("open").onclick = async () => {
+  try {
+    const provider = window.solana;
+    if (!provider?.isPhantom) { $("result").innerHTML =
+      `<span class="bad">No Phantom wallet found.</span> <span class="muted">Install Phantom, switch it to devnet,
+       fund it from a devnet faucet, then open a pack — or use the simulated demo roll.</span>`; return; }
+    const { publicKey } = await provider.connect();
+    $("wallet").textContent = "Wallet: " + publicKey.toBase58() + " (devnet)";
+    const program = new PublicKey(PROGRAM_ID);
+    const [playerPda] = PublicKey.findProgramAddressSync(
+      [new TextEncoder().encode("market-pack-player"), publicKey.toBuffer()], program);
+    const [identity] = PublicKey.findProgramAddressSync([new TextEncoder().encode("identity")], program);
+    const send = async (ix) => {
+      const tx = new Transaction().add(ix);
+      tx.feePayer = publicKey;
+      tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
+      const { signature } = await provider.signAndSendTransaction(tx);
+      await conn.confirmTransaction(signature, "confirmed");
+      return signature;
+    };
+    if (!(await conn.getAccountInfo(playerPda))) {
+      $("result").innerHTML = `<span class="muted">Initializing your player PDA…</span>`;
+      await send(new TransactionInstruction({ programId: program, data: Buffer.alloc(8), keys: [
+        { pubkey: publicKey, isSigner: true, isWritable: true },
+        { pubkey: playerPda, isSigner: false, isWritable: true },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false }]}));
+    }
+    const before = parsePlayer((await conn.getAccountInfo(playerPda)).data).rolls;
+    const data = Buffer.alloc(11);
+    data.writeBigUInt64LE(1n, 0); data[8] = asset; data[9] = direction;
+    data[10] = Math.floor(Math.random() * 256);
+    $("result").innerHTML = `<span class="muted">Requesting MagicBlock VRF randomness…</span>`;
+    const sig = await send(new TransactionInstruction({ programId: program, data, keys: [
+      { pubkey: publicKey, isSigner: true, isWritable: true },
+      { pubkey: playerPda, isSigner: false, isWritable: true },
+      { pubkey: ORACLE_QUEUE, isSigner: false, isWritable: true },
+      { pubkey: identity, isSigner: false, isWritable: false },
+      { pubkey: VRF_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: SLOT_HASHES, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false }]}));
+    $("result").innerHTML = `<span class="muted">VRF request sent
+      (<a target="_blank" href="https://explorer.solana.com/tx/${sig}?cluster=devnet">tx</a>).
+      Waiting for the oracle callback…</span>`;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const s = parsePlayer((await conn.getAccountInfo(playerPda)).data);
+      if (s.rolls > before && s.pending === 0) {
+        asset = s.lastAsset; direction = s.lastDirection;
+        show(s.lastShockBps, `Settled on-chain by MagicBlock VRF callback. Record: ${s.rolls} packs, ${s.wins} wins, total score ${s.totalScore}.`);
+        return;
+      }
+    }
+    $("result").innerHTML = `<span class="bad">VRF callback not seen within 120s — check your player PDA on the explorer.</span>`;
+  } catch (e) { $("result").innerHTML = `<span class="bad">${e.message}</span>`; }
+};
+</script>
+</body>
+</html>

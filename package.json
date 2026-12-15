@@ -1,0 +1,1 @@
+{"dependencies":{"@solana/web3.js":"^1.98.4"},"description":"Market Pack Arena — Play the Market pack opening settled by MagicBlock VRF (Solana Blitz v11)","license":"MIT","name":"market-pack-arena","scripts":{"build":"cargo build-sbf --features logging","play":"node scripts/play.mjs"},"type":"module","version":"0.1.0"}
