@@ -172,12 +172,14 @@ pub fn process_callback_open_pack(
     data[5] = asset;
     data[6] = direction;
     data[7] = rarity;
-    put_u32(&mut data, 8, get_u32(&data, 8).saturating_add(1));
-    if win {
-        put_u32(&mut data, 12, get_u32(&data, 12).saturating_add(1));
-    }
-    put_i64(&mut data, 16, get_i64(&data, 16).saturating_add(score as i64));
-    if score > get_i32(&data, 24) {
+    let rolls = get_u32(&data, 8).saturating_add(1);
+    let wins = get_u32(&data, 12).saturating_add(if win { 1 } else { 0 });
+    let total = get_i64(&data, 16).saturating_add(score as i64);
+    let best = get_i32(&data, 24);
+    put_u32(&mut data, 8, rolls);
+    put_u32(&mut data, 12, wins);
+    put_i64(&mut data, 16, total);
+    if score > best {
         put_i32(&mut data, 24, score);
     }
     put_i32(&mut data, 28, shock_bps);

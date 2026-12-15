@@ -54,6 +54,6 @@ Devnet only, play money: scores are bps points, no tokens are wagered or paid.
 
 ## Devnet deployment
 
-- Program: `__PROGRAM_ID__`
-- Explorer: https://explorer.solana.com/address/__PROGRAM_ID__?cluster=devnet
+- Program: `9T3K9NdX9QPHT7hujnE8wwCgjdaEHmqgSf3jMoHX7767`
+- Explorer: https://explorer.solana.com/address/9T3K9NdX9QPHT7hujnE8wwCgjdaEHmqgSf3jMoHX7767?cluster=devnet
 - Demo: __DEMO_URL__
