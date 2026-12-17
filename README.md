@@ -54,6 +54,10 @@ Devnet only, play money: scores are bps points, no tokens are wagered or paid.
 
 ## Devnet deployment
 
-- Program: `9T3K9NdX9QPHT7hujnE8wwCgjdaEHmqgSf3jMoHX7767`
-- Explorer: https://explorer.solana.com/address/9T3K9NdX9QPHT7hujnE8wwCgjdaEHmqgSf3jMoHX7767?cluster=devnet
+- Program: `3ZvZzAix16cpdqaXoRqk2BidBVtEDGv3GCfSCD9FgzP6`
+- Explorer: https://explorer.solana.com/address/3ZvZzAix16cpdqaXoRqk2BidBVtEDGv3GCfSCD9FgzP6?cluster=devnet
 - Demo: https://racun-hemat.github.io/market-pack-arena/
+
+- Deploy tx: https://explorer.solana.com/tx/2SHFBt76B2MznE7cEbw3gYER4WfjkNVWreaYaj4RXs7VvJeN5Er25kwLSyHD5WfatWQMJgKJAsLs6SUKURuJfSoX?cluster=devnet
+- Binary: sBPF v3 (ELF flags 0x3), 39,808 bytes, sha256 `32d81b440e4ce15f14c7101f2768f67cadc344d9878500db6b1718035bbc3892`, built with `cargo build-sbf --arch v3 --tools-version v1.56 --features logging`.
+- Devnet rent is fronted by the 0tx.io/draft pooled-rent lease (free, no SOL held by the builder wallet); lease extended to 2026-12-31.
